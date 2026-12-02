@@ -1,6 +1,7 @@
 <?php declare(strict_types=1);
 
 include('U_TopList.php');
+include('U_ScriptInput.php');
 
 final class E01_ContainerIds
 {
@@ -41,21 +42,7 @@ final class E01_ContainerIds
     }
 }
 
-if ($argc != 2) {
-    throw new Exception("Provide the path to the input file");
-}
-
-$inputFilePath = $argv[1];
-
-if (!file_exists($inputFilePath)) {
-    throw new Exception("Could not find input file at \"" . $inputFilePath . "\"");
-}
-
-$f = fopen($inputFilePath, 'r');
-$fileContent = fread($f, length: 500_000);
-
-
-$fileLines = explode(separator: "\n", string: str_replace(search: "\r", replace: "", subject: $fileContent));
+$fileLines = U_ScriptInput::read_input_file_lines($argc, $argv);
 
 $numbers = array_map(callback: fn($value): int => intval($value, base: 10), array: $fileLines);
 
