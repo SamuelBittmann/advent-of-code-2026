@@ -17,7 +17,14 @@ final class Microwave
 
     public function press(string $button)
     {
-        $this->selectedValue = $this->buttons[$button]($this->selectedValue);
+        $this->selectedValue = Microwave::get_next_value(initialValue: $this->selectedValue, button: $this->buttons[$button]);
+    }
+
+    private static function get_next_value(int $initialValue, callable $button): int
+    {
+        $newValue = $button($initialValue);
+
+        return strlen((string)$newValue) > 4 ? $initialValue : $newValue;
     }
 
     public function reset()
@@ -67,30 +74,40 @@ final class Microwave
 
         return fn(int $val): int => intval($val . $trimmed);
     }
-}
 
-function get_combinations_of_length(array $elements, int $combinationLength) {
-    if ($combinationLength <= 0 || count($elements) <= 0) {
-        return yield [];
-    }
+    public function get_all_reachable_numbers(int|null $maxButtonPresses = null)
+    {
+        $exploredValues = [];
+        $buttonPressesPerNumber = [
+            0 => 0
+        ];
+        $unexploredFront = [ 0 ];
 
-    for ($i = 0; $i < count($elements); $i++) {
-        // $subArray = [...array_slice(array: $elements, offset: 0, length: $i), ...array_slice(array: $elements, offset: $i + 1)];
+        while (count($unexploredFront) > 0) {
+            $currentValue = array_shift($unexploredFront);
 
-        foreach (get_combinations_of_length($elements, combinationLength: $combinationLength - 1) as $followingElements) {
-            $r = [$elements[$i], ...$followingElements];
+            if (array_key_exists(key: $currentValue, array: $exploredValues)) {
+                continue;
+            }
 
-            yield $r;
+            $pressesSoFar = $buttonPressesPerNumber[$currentValue];
+            $exploredValues[$currentValue] = true;
+
+            if ($maxButtonPresses != null && $pressesSoFar >= $maxButtonPresses) {
+                continue;
+            }
+
+            foreach ($this->buttons as $button) {
+                $newValue = Microwave::get_next_value(initialValue: $currentValue, button: $button);
+
+                if (!array_key_exists(key: $newValue, array: $exploredValues)) {
+                    $buttonPressesPerNumber[$newValue] = $pressesSoFar + 1;
+                    $unexploredFront[] = $newValue;
+                }
+            }
         }
-    }
-}
 
-function get_all_combinations(array $elements, int $maxCombinationLength)
-{
-    for ($combinationLength = 1; $combinationLength <= $maxCombinationLength && $combinationLength <= count($elements); $combinationLength++) {
-        foreach (get_combinations_of_length(elements: $elements, combinationLength: $combinationLength) as $current) {
-            yield $current;
-        }
+        return array_keys($exploredValues);
     }
 }
 
@@ -100,24 +117,15 @@ $buttons = explode(separator: " ", string: $inputLines[0]);
 
 $microwave = new Microwave($buttons);
 
-$buttonCombinations = [...get_all_combinations(elements: $buttons, maxCombinationLength: 3)];
-$reachableValues = [];
+$reachableValues = $microwave->get_all_reachable_numbers(maxButtonPresses: 3);
 
-foreach ($buttonCombinations as $combination) {
-    $microwave->reset();
+$sumOfAllValues = array_sum($reachableValues);
 
-    foreach ($combination as $button) {
-        $microwave->press($button);
-    }
-
-    $reachableValues[] = $microwave->selectedValue;
-}
-
-$deduplicatedValues = array_unique($reachableValues);
-
-$sumOfAllValues = array_reduce(array: $deduplicatedValues, callback: fn($accu, $v): int => $accu + $v, initial: 0);
+$reachableValuesUnrestricted = $microwave->get_all_reachable_numbers();
+$sumOfAllValuesUnrestricted = array_sum($reachableValuesUnrestricted);
 
 echo("Buttons: " . join(", ", $buttons) . "\n");
-echo("Button combinations: " . count($buttonCombinations) . "\n");
-echo("Reachable values: " . count($deduplicatedValues) . "\n");
-echo("Sum of reachable values: $sumOfAllValues\n");
+echo("Reachable values with max 3 button presses: " . count($reachableValues) . "\n");
+echo("Sum of reachable values with max 3 button presses: $sumOfAllValues\n");
+echo("Reachable values (unrestricted): " . count($reachableValuesUnrestricted) . "\n");
+echo("Sum of reachable values (unrestricted): $sumOfAllValuesUnrestricted\n");
