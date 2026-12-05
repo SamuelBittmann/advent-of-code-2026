@@ -24,7 +24,7 @@ final class Microwave
     {
         $newValue = $button($initialValue);
 
-        return strlen((string)$newValue) > 4 ? $initialValue : $newValue;
+        return strlen((string) $newValue) > 4 ? $initialValue : $newValue;
     }
 
     public function reset()
@@ -81,7 +81,7 @@ final class Microwave
         $buttonPressesPerNumber = [
             0 => 0
         ];
-        $unexploredFront = [ 0 ];
+        $unexploredFront = [0];
 
         while (count($unexploredFront) > 0) {
             $currentValue = array_shift($unexploredFront);
@@ -101,7 +101,7 @@ final class Microwave
                 $newValue = Microwave::get_next_value(initialValue: $currentValue, button: $button);
 
                 if (!array_key_exists(key: $newValue, array: $exploredValues)) {
-                    $buttonPressesPerNumber[$newValue] = $pressesSoFar + 1;
+                    $buttonPressesPerNumber[$newValue] ??= $pressesSoFar + 1;
                     $unexploredFront[] = $newValue;
                 }
             }
@@ -124,8 +124,8 @@ $sumOfAllValues = array_sum($reachableValues);
 $reachableValuesUnrestricted = $microwave->get_all_reachable_numbers();
 $sumOfAllValuesUnrestricted = array_sum($reachableValuesUnrestricted);
 
-echo("Buttons: " . join(", ", $buttons) . "\n");
-echo("Reachable values with max 3 button presses: " . count($reachableValues) . "\n");
-echo("Sum of reachable values with max 3 button presses: $sumOfAllValues\n");
-echo("Reachable values (unrestricted): " . count($reachableValuesUnrestricted) . "\n");
-echo("Sum of reachable values (unrestricted): $sumOfAllValuesUnrestricted\n");
+echo ("Buttons: " . join(", ", $buttons) . "\n");
+echo ("Reachable values with max 3 button presses: " . count($reachableValues) . "\n");
+echo ("Sum of reachable values with max 3 button presses: $sumOfAllValues\n");
+echo ("Reachable values (unrestricted): " . count($reachableValuesUnrestricted) . "\n");
+echo ("Sum of reachable values (unrestricted): $sumOfAllValuesUnrestricted\n");
