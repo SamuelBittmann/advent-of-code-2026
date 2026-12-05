@@ -87,12 +87,12 @@ final class Forrest
         ];
     }
 
-    // For each tree coordinate check if there are squares of trees with
-    // this coordinate as the top left corner.
     public function count_squares(bool $includeRotated = false): int
     {
         $squares = 0;
 
+        // For each tree coordinate check if there are squares of trees with
+        // this coordinate as the top left corner.
         foreach ($this->find_trees_in_area(xMin: 0, xMax: $this->gridWidth - 1, yMin: 0, yMax: $this->gridHeight - 1) as [$x, $y]) {
             $topRightCornerCandidates = [
                     ...$this->find_trees_in_area(
