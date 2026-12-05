@@ -73,12 +73,14 @@ final class Forrest
     {
         // The difference in the x coordinate of the top right and the top left
         // corner, which is equal to the difference in the y coordinate between
-        // top left and bottom left, respectively between top right and bottom right
+        // top left and bottom left, and between top right and bottom right
+        // respectively
         $offsetA = $coordinateTopRight[0] - $coordinateTopLeft[0];
 
         // The difference in the y coordinate of the top right and the top left
         // corner, which is equal to the difference in the x coordinate between
-        // top left and bottom left, respectively between top right and bottom right
+        // top left and bottom left, and between top right and bottom right
+        // respectively
         $offsetB = $coordinateTopRight[1] - $coordinateTopLeft[1];
 
         return [
