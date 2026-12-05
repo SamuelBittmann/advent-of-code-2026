@@ -77,9 +77,17 @@ final class BarcodePrinterDriver
 
 $inputLines = U_ScriptInput::read_input_file_lines($argc, $argv);
 
-$totalInstructionLength = array_reduce(array: $inputLines, callback: fn($accu, $v): int => $accu + strlen(BarcodePrinterDriver::get_instructions($v)), initial: 0);
+$p1TotalInstructionLength = array_reduce(array: $inputLines, callback: fn($accu, $v): int => $accu + strlen(BarcodePrinterDriver::get_instructions($v)), initial: 0);
 
 $barcodeCount = count($inputLines);
 
+echo("-- One barcode per line --\n");
 echo("Barcodes: $barcodeCount\n");
-echo("Sum of instructions: $totalInstructionLength\n");
+echo("Sum of instructions: $p1TotalInstructionLength\n");
+echo("\n");
+
+$p2TotalInstructionLength = strlen(BarcodePrinterDriver::get_instructions(join($inputLines)));
+
+echo("-- One barcode per file --\n");
+echo("Sum of instructions: $p2TotalInstructionLength\n");
+echo("\n");
