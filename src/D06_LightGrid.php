@@ -1,8 +1,9 @@
 <?php declare(strict_types=1);
-      use function PHPUnit\Framework\throwException;
+use function PHPUnit\Framework\throwException;
 
 include('U_ScriptInput.php');
 include('U_ArrayHelpers.php');
+include('U_ProgressOutput.php');
 
 final class Light
 {
@@ -25,8 +26,10 @@ final class Light
     }
 }
 
-final class Coordinate {
-    public static function compare($left, $right) : int {
+final class Coordinate
+{
+    public static function compare($left, $right): int
+    {
         if ($left[0] < $right[0]) {
             return -1;
         } else if ($left[0] > $right[0]) {
@@ -70,6 +73,13 @@ final class LightGridBuilder
      */
     private int $gridEdgeLength;
 
+    private ProgressOutput $progressOutput;
+
+    public function __construct()
+    {
+        $this->progressOutput = new ProgressOutput();
+    }
+
     public function add_connection(string $leftLightLabel, string $rightLightLabel): void
     {
         if (!array_key_exists(key: $leftLightLabel, array: $this->lights)) {
@@ -99,14 +109,23 @@ final class LightGridBuilder
 
     public function build(): LightGrid
     {
-        $this->calculage_grid_edge_length();
-         $this->calculate_distance_matrix();
+        $this->progressOutput->begin_step("Calculate edge length");
+        $this->calculate_grid_edge_length();
+        $this->progressOutput->end_step();
+
+        $this->progressOutput->begin_step("Calculate distance matrix");
+        $this->calculate_distance_matrix();
+        $this->progressOutput->end_step();
+
+        $this->progressOutput->begin_step("Calculate light coordinates");
         $this->calculate_coordinates();
+        $this->progressOutput->end_step();
 
         return new LightGrid(lights: $this->lights, grid: $this->grid);
     }
 
-    private function calculage_grid_edge_length() {
+    private function calculate_grid_edge_length()
+    {
         $this->gridEdgeLength = (int) sqrt(count($this->lights));
     }
 
@@ -156,17 +175,17 @@ final class LightGridBuilder
         // light graph get the initial distance value of 1, if from and to are
         // the same the initial value is 0, all other cases get `null` to
         // indicate that the distance has yet to be calculated.
-        foreach ($this->lights as $fromLabel => $from) {
-            foreach ($this->lights as $toLabel => $to) {
-                $initialDistance = $fromLabel == $toLabel
-                    ? 0
-                    : (array_any(array: $from->neighbors, callback: fn($n) => $n->label == $toLabel)
-                        ? 1
-                        : null);
+        $this->progressOutput->render_step_progress("Set initial distance");
+        foreach ($this->get_all_unique_light_label_pairings() as [$fromLabel, $toLabel]) {
+            $from = $this->lights[$fromLabel];
+            $initialDistance = $fromLabel == $toLabel
+                ? 0
+                : (array_any(array: $from->neighbors, callback: fn($n) => $n->label == $toLabel)
+                    ? 1
+                    : null);
 
-                $this->distanceMatrix[$fromLabel][$toLabel] = $initialDistance;
-                $this->distanceMatrix[$toLabel][$fromLabel] = $initialDistance;
-            }
+            $this->distanceMatrix[$fromLabel][$toLabel] = $initialDistance;
+            $this->distanceMatrix[$toLabel][$fromLabel] = $initialDistance;
         }
 
         // While there are more values to be calculated in the distance matrix
@@ -178,25 +197,30 @@ final class LightGridBuilder
         // two distances "from" <-> "intermediate" and "intermediate" <-> "to".
         $currentNumberOfMissingValues = null;
 
+        $i = 1;
+        $ts = time();
         do {
-            foreach (array_keys($this->lights) as $from) {
-                foreach (array_keys($this->lights) as $to) {
-                    if ($this->distanceMatrix[$from][$to] !== null) {
-                        continue;
-                    }
+            foreach ($this->get_all_unique_light_label_pairings() as $j => [$from, $to]) {
+                if ($j % 100_000 === 0) {
+                    $dt = time() - $ts;
+                    $this->progressOutput->render_step_progress("Infer distances\nIteration: $i\nPairing: $j ($dt s)");
+                    $ts = time();
+                }
+                if ($this->distanceMatrix[$from][$to] !== null) {
+                    continue;
+                }
 
-                    foreach (array_keys($this->lights) as $intermediate) {
-                        if (
-                            $from != $intermediate && $to != $intermediate
-                            && $this->distanceMatrix[$from][$intermediate] != null
-                            && $this->distanceMatrix[$intermediate][$to] != null
-                        ) {
-                            $distance = $this->distanceMatrix[$from][$intermediate] + $this->distanceMatrix[$intermediate][$to];
+                foreach (array_keys($this->lights) as $intermediate) {
+                    if (
+                        $from != $intermediate && $to != $intermediate
+                        && $this->distanceMatrix[$from][$intermediate] != null
+                        && $this->distanceMatrix[$intermediate][$to] != null
+                    ) {
+                        $distance = $this->distanceMatrix[$from][$intermediate] + $this->distanceMatrix[$intermediate][$to];
 
-                            if ($this->distanceMatrix[$from][$to] == null || $distance < $this->distanceMatrix[$from][$to]) {
-                                $this->distanceMatrix[$from][$to] = $distance;
-                                $this->distanceMatrix[$to][$from] = $distance;
-                            }
+                        if ($this->distanceMatrix[$from][$to] == null || $distance < $this->distanceMatrix[$from][$to]) {
+                            $this->distanceMatrix[$from][$to] = $distance;
+                            $this->distanceMatrix[$to][$from] = $distance;
                         }
                     }
                 }
@@ -204,13 +228,27 @@ final class LightGridBuilder
 
             $previousNumberOfMissingValues = $currentNumberOfMissingValues;
             $currentNumberOfMissingValues = count(array_filter(array: ArrayHelpers::array_flat_map(callback: fn($e) => $e, array: $this->distanceMatrix), callback: fn($e) => $e === null));
-            
+
             // Safety check to prevent infinite loops
             if ($previousNumberOfMissingValues !== null && $previousNumberOfMissingValues <= $currentNumberOfMissingValues) {
-                $this->print_distance_matrix();
                 throw new Exception("Could not calculate distance matrix, not all lights are connected ($currentNumberOfMissingValues distances have not been calculated)");
             }
+            $i++;
         } while ($currentNumberOfMissingValues > 0);
+    }
+
+    /**
+     * Summary of get_all_unique_light_label_pairings
+     * @return Generator<mixed, string[], mixed, void>
+     */
+    private function get_all_unique_light_label_pairings(): Generator
+    {
+        $lightLabels = array_keys($this->lights);
+        for ($iFrom = 0; $iFrom < count($lightLabels); $iFrom++) {
+            for ($iTo = $iFrom + 1; $iTo < count($lightLabels); $iTo++) {
+                yield [$lightLabels[$iFrom], $lightLabels[$iTo]];
+            }
+        }
     }
 
     private function calculate_coordinates(): void
@@ -267,10 +305,10 @@ final class LightGridBuilder
 
     private function print_distance_matrix()
     {
-        echo("  " . join("", array_keys($this->distanceMatrix)) . "\n");
-        echo("  " . join("", array_map(fn($e) => "-", $this->distanceMatrix)) . "\n");
+        echo ("  " . join("", array_keys($this->distanceMatrix)) . "\n");
+        echo ("  " . join("", array_map(fn($e) => "-", $this->distanceMatrix)) . "\n");
         foreach (array_keys($this->distanceMatrix) as $from) {
-            echo("$from|");
+            echo ("$from|");
 
             foreach (array_keys($this->distanceMatrix) as $to) {
                 echo $this->distanceMatrix[$from][$to] ?? "-";
@@ -295,7 +333,7 @@ final class LightGrid
 
     public function get_center_light(): string
     {
-        $edgeLength = (int)sqrt(count($this->lights));
+        $edgeLength = (int) sqrt(count($this->lights));
         if ($edgeLength <= 0 || $edgeLength % 2 != 1) {
             throw new Exception("Grid must have a non-zero, uneven edge length for there to be a center light");
         }
