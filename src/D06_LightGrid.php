@@ -171,74 +171,49 @@ final class LightGridBuilder
     {
         $this->distanceMatrix = [];
 
-        // Set the initial value for each pairing. Neighbors according to the
-        // light graph get the initial distance value of 1, if from and to are
-        // the same the initial value is 0, all other cases get `null` to
-        // indicate that the distance has yet to be calculated.
-        $this->progressOutput->render_step_progress("Set initial distance");
-        foreach ($this->get_all_unique_light_label_pairings() as [$fromLabel, $toLabel]) {
-            $from = $this->lights[$fromLabel];
-            $initialDistance = $fromLabel == $toLabel
-                ? 0
-                : (array_any(array: $from->neighbors, callback: fn($n) => $n->label == $toLabel)
-                    ? 1
-                    : null);
+        $allLightLabels = array_keys($this->lights);
 
-            $this->distanceMatrix[$fromLabel][$toLabel] = $initialDistance;
-            $this->distanceMatrix[$toLabel][$fromLabel] = $initialDistance;
+        // Create the initial matrix where all distances are set to "unknown" (null)
+        foreach ($this->get_all_unique_light_label_pairings() as [$fromLabel, $toLabel]) {
+            $this->distanceMatrix[$fromLabel][$toLabel] = null;
+            $this->distanceMatrix[$toLabel][$fromLabel] = null;
         }
 
-        // While there are more values to be calculated in the distance matrix
-        // (value === `null`) check for all from and to pairings of lights if
-        // there are intermediate "hops" (a light node between the two lights)
-        // where the distance between "from" and the intermediate light as well
-        // as between "to" and the intermediate light are known. If so, set the
-        // distance between the current light pair to the smallest sum of the
-        // two distances "from" <-> "intermediate" and "intermediate" <-> "to".
-        $currentNumberOfMissingValues = null;
+        // For each light, propagate the distance to it via its neighbors
+        // throughout the whole grid.
+        foreach ($allLightLabels as $i => $currentLightLabel) {
+            $this->progressOutput->render_step_progress("Propagate distance to light " . $currentLightLabel . "($i)");
+            $this->distanceMatrix[$currentLightLabel][$currentLightLabel] = 0;
 
-        $i = 1;
-        $ts = time();
-        do {
-            foreach ($this->get_all_unique_light_label_pairings() as $j => [$from, $to]) {
-                if ($j % 100_000 === 0) {
-                    $dt = time() - $ts;
-                    $this->progressOutput->render_step_progress("Infer distances\nIteration: $i\nPairing: $j ($dt s)");
-                    $ts = time();
-                }
-                if ($this->distanceMatrix[$from][$to] !== null) {
+            $front = [$this->lights[$currentLightLabel]];
+            $explored = [];
+
+            while (count($front) > 0) {
+                $currentNode = array_shift($front);
+
+                // Skip already evaluated nodes in the graph
+                if (array_key_exists(key: $currentNode->label, array: $explored)) {
                     continue;
                 }
 
-                foreach (array_keys($this->lights) as $intermediate) {
-                    if (
-                        $from != $intermediate && $to != $intermediate
-                        && $this->distanceMatrix[$from][$intermediate] != null
-                        && $this->distanceMatrix[$intermediate][$to] != null
-                    ) {
-                        $distance = $this->distanceMatrix[$from][$intermediate] + $this->distanceMatrix[$intermediate][$to];
-
-                        if ($this->distanceMatrix[$from][$to] == null || $distance < $this->distanceMatrix[$from][$to]) {
-                            $this->distanceMatrix[$from][$to] = $distance;
-                            $this->distanceMatrix[$to][$from] = $distance;
-                        }
+                // For each neighbor of the current node, set the distance to its
+                // distance to the current target light to the distance of the
+                // current node to the target light + 1.
+                foreach ($currentNode->neighbors as $neighbor) {
+                    if ($this->distanceMatrix[$currentLightLabel][$neighbor->label] === null) {
+                        $this->distanceMatrix[$currentLightLabel][$neighbor->label] = $this->distanceMatrix[$currentLightLabel][$currentNode->label] + 1;
+                        $this->distanceMatrix[$neighbor->label][$currentLightLabel] = $this->distanceMatrix[$currentLightLabel][$currentNode->label] + 1;
                     }
+
+                    $front[] = $neighbor;
                 }
-            }
 
-            $previousNumberOfMissingValues = $currentNumberOfMissingValues;
-            $currentNumberOfMissingValues = count(array_filter(array: ArrayHelpers::array_flat_map(callback: fn($e) => $e, array: $this->distanceMatrix), callback: fn($e) => $e === null));
-
-            // Safety check to prevent infinite loops
-            if ($previousNumberOfMissingValues !== null && $previousNumberOfMissingValues <= $currentNumberOfMissingValues) {
-                throw new Exception("Could not calculate distance matrix, not all lights are connected ($currentNumberOfMissingValues distances have not been calculated)");
+                $explored[$currentNode->label] = true;
             }
-            $i++;
-        } while ($currentNumberOfMissingValues > 0);
+        }
     }
 
     /**
-     * Summary of get_all_unique_light_label_pairings
      * @return Generator<mixed, string[], mixed, void>
      */
     private function get_all_unique_light_label_pairings(): Generator
